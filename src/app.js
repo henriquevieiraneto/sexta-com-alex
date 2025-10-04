@@ -1,78 +1,72 @@
-import express from 'express'
-import mysql from 'mysql2/promise';
-const pool = await mysql.createConnection({
-  host: 'localhost',
-  user: 'root',
-  password: 'senai',
-  database: 'api_node'
-});
+import express from "express";
+import mysql from "mysql2";
+
 const app = express();
-app.use(express.json);
+app.use(express.json());
 
-app.get("/", (req, res)=>{
-    res.send("Olá Mundo")
-})
+// Conexão com banco de dados MySQL
+const db = mysql.createConnection({
+  host: "localhost",
+  user: "root",       // seu usuário do MySQL
+  password: "senai", // troque pela sua senha
+  database: "desafio_login"
+});
 
-app.get("/usuarios", async (req, res)=>{
-    const [results] = await pool.query(
-        'SELECT * FROM usuario'
-      );
-    res.send(results)
-})
-
-app.get("/usuarios/:id", async (req, res)=>{
-    const { id } = req.params
-    const [results] = await pool.query(
-        'SELECT * FROM usuario WHERE id=?', id
-      );
-    res.send(results)
-})
-
-app.put("/usuarios/:id", async (req, res)=>{
-  try{
-    const{id} = req.params
-    const{body} = req
-    const[results] = await pool.query(
-      "UPDATE usuario SET nome = ?, idade = ?, WHERE id_usuario=?",
-      [body.nome, body.idade, id]
-    );
-    return res.status(200).send("Usuário atualizado", results)
-  }catch(error){
-    console.log(error)
-  }
-})
-
-app.delete("/usuarios/:id", async (req, res)=>{
-  try{
-    const{id} = req.params
-    const[results] = await pool.query(
-      "DELETE FROM usuario WHERE id_usuario=?",
-      id
-    );
-    return res.status(200).send("Usuário Deletado!", results)
-  }catch(error){
-    console.log(error)
-  }
-})
-
-app.post("/usuarios/:id", async (req, res)=>{
-  try{
-    const{body} = req
-    const[results] = await pool.query(
-      'INSERT INTO usuario (nome, idade) VALUES (?,?)',
-      [body.nome, body.idade]
-    );
-
-    const [usuarioCriado] = await pool.query(
-      "SELECT * FROM usuario WHERE id_usuario=?",
-      results.insertId
-    )
-    return res.status(201).json(usuarioCriado)
-  }catch(error){
-    console.log(error)
+// ✅ Testar conexão logo no início
+db.connect(err => {
+  if (err) {
+    console.error("Erro ao conectar no banco:", err);
+  } else {
+    console.log("✅ Conectado ao MySQL!");
   }
 });
 
-app.listen(3000, () => {
-    console.log(`Servidor rodando na porta: 3000`);
+// 🔹 Endpoint: registrar usuário
+app.post("/registrar", (req, res) => {
+  const { nome, email, senha, idade } = req.body;
+
+  if (!nome || !email || !senha || !idade) {
+    return res.status(400).json({ erro: "Preencha todos os campos!" });
+  }
+
+  const sql = "INSERT INTO usuarios (nome, email, senha, idade) VALUES (?, ?, ?, ?)";
+  db.query(sql, [nome, email, senha, idade], (err, result) => {
+    if (err) {
+      if (err.code === "ER_DUP_ENTRY") {
+        return res.status(400).json({ erro: "Este email já está cadastrado!" });
+      }
+      console.error(err);
+      return res.status(500).json({ erro: "Erro ao registrar usuário" });
+    }
+    res.status(201).json({ mensagem: "Usuário registrado com sucesso!" });
+  });
+});
+
+// 🔹 Endpoint: login
+app.post("/login", (req, res) => {
+  const { email, senha } = req.body;
+
+  if (!email || !senha) {
+    return res.status(400).json({ erro: "Informe email e senha!" });
+  }
+
+  const sql = "SELECT * FROM usuarios WHERE email=? AND senha=?";
+  db.query(sql, [email, senha], (err, results) => {
+    if (err) {
+      console.error(err);
+      return res.status(500).json({ erro: "Erro no servidor" });
+    }
+
+    if (results.length > 0) {
+      res.json({ mensagem: "Login realizado com sucesso!", usuario: results[0] });
+    } else {
+      res.status(401).json({ erro: "Email ou senha incorretos!" });
+    }
+  });
+});
+
+// 🔹 Subir servidor
+const PORT = 3000;
+app.listen(PORT, () => {
+  console.log(`🚀 Servidor rodando na porta ${PORT}`);
 });
